@@ -8,6 +8,7 @@ import CardTitle from './CardTitle.astro';
 import { Button } from '../ui/button';
 import ActivityTimeline from '../blocks/timeline-3';
 import { canViewIdentifiableBallots, getSessionUser } from '../../lib/auth.ts';
+import { hasPermission } from '../../lib/rbac.ts';
 import { getDatabase, runtimeEnv } from '../../lib/db.ts';
 import { canIncludeProposalInAdminReport } from '../../lib/admin-reporting.ts';
 import { listProposals } from '../../lib/proposals-store.ts';
@@ -57,11 +58,14 @@ const proposalMap = new Map(
   ]),
 );
 const showIdentifiableBallots = canViewIdentifiableBallots(user);
+const memberHref = hasPermission(user, 'members.view')
+  ? (memberId: string) => `/admin/members/${encodeURIComponent(memberId)}/`
+  : undefined;
 const activityWindowStart = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
 const participation = await loadAdminParticipation(
   db,
   [...proposalMap.values()],
-  { showIdentifiableBallots, windowStart: activityWindowStart },
+  { showIdentifiableBallots, windowStart: activityWindowStart, memberHref },
 );
 const adminTimeline = buildActivityTimeline(participation.events);
 const summary = participation.summary;

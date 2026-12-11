@@ -24,6 +24,8 @@ export interface AdminParticipationOptions {
    */
   showIdentifiableBallots: boolean;
   windowStart: Date;
+  /** Supplied only for viewers who can open the member directory. */
+  memberHref?: (memberId: string) => string;
 }
 
 export interface AdminParticipationResult {
@@ -48,7 +50,7 @@ const actionFor: Record<ParticipationActivity["kind"], string> = {
 export async function loadAdminParticipation(
   db: Db,
   proposals: AdminParticipationProposal[],
-  { showIdentifiableBallots, windowStart }: AdminParticipationOptions,
+  { showIdentifiableBallots, windowStart, memberHref }: AdminParticipationOptions,
 ): Promise<AdminParticipationResult> {
   const proposalMap = new Map(
     proposals.map((proposal) => [proposal.proposalId, proposal]),
@@ -235,6 +237,9 @@ export async function loadAdminParticipation(
       id: `${entry.kind}-${entry.id}`,
       date: entry.date,
       actor: entry.actorName,
+      ...(entry.actorId && memberHref
+        ? { actorHref: memberHref(entry.actorId) }
+        : {}),
       action: actionFor[entry.kind],
       target: entry.proposalTitle,
       href: `/proposals/${entry.proposalSlug}/`,

@@ -203,9 +203,19 @@ export default function ActivityTimeline({
                       <div className="min-w-0 flex-1">
                         <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                           <p className="m-0 text-sm text-muted-foreground">
-                            <span className="font-medium text-foreground">
-                              {event.actor}
-                            </span>{" "}
+                            {event.actorHref ? (
+                              <a
+                                className="font-medium text-foreground underline-offset-2 hover:underline"
+                                href={event.actorHref}
+                                title="View member account"
+                              >
+                                {event.actor}
+                              </a>
+                            ) : (
+                              <span className="font-medium text-foreground">
+                                {event.actor}
+                              </span>
+                            )}{" "}
                             {event.action}{" "}
                             {event.href ? (
                               <a

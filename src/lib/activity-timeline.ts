@@ -11,6 +11,7 @@ export interface ActivityTimelineEvent {
   id: string;
   date: Date;
   actor: string;
+  actorHref?: string;
   action: string;
   target: string;
   href?: string;
