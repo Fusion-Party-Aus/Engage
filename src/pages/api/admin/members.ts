@@ -75,7 +75,8 @@ export const PATCH: APIRoute = async ({ request, locals }) => {
     const changingMembership =
       body.status !== undefined ||
       body.disabled !== undefined ||
-      body.name !== undefined;
+      body.name !== undefined ||
+      body.nameDisplayFormat !== undefined;
     const changingRole =
       body.role !== undefined || body.roles !== undefined;
     if (!changingMembership && !changingRole) {

@@ -129,6 +129,7 @@ export interface PlatformEnv {
 export interface SessionUser {
   memberId: string;
   name: string;
+  nameDisplayFormat?: import("./name-display.ts").NameDisplayFormat;
   email: string;
   role: UserRole;
   /** All platform system roles held by the member. Member is always present. */

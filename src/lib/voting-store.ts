@@ -1,4 +1,5 @@
 import { ObjectId, type ClientSession, type Db } from "mongodb";
+import { displayNameForMember } from "./name-display.ts";
 import { loadBallotCryptoConfig, loadBallotCryptoConfigForRead } from "./ballot-crypto.ts";
 import { ballotExpired } from "./ballot-deadline.ts";
 import { projectCommittedVoteTally } from "./ballot-tallies.ts";
@@ -255,7 +256,7 @@ export async function castVote(
           revisionId: amendment.ballotRevisionId,
           amendmentRevisionId: amendment.ballotAmendmentRevisionId,
           memberId: user.memberId,
-          authorName: user.name || "Verified Member",
+          authorName: displayNameForMember(user) || "Verified Member",
           choice,
           reason,
         },
@@ -398,7 +399,7 @@ export async function castVote(
         proposalId: proposal.proposalId,
         revisionId: resolvedRevisionId,
         memberId: user.memberId,
-        authorName: user.name || "Verified Member",
+        authorName: displayNameForMember(user) || "Verified Member",
         choice,
         reason,
       },
@@ -507,7 +508,7 @@ export async function savePendingVotePreference(
           proposalId: proposal.proposalId,
           revisionId: ballotRevisionId,
           memberId: user.memberId,
-          authorName: user.name || "Pending Member",
+          authorName: displayNameForMember(user) || "Pending Member",
           choice,
           ...(reason ? { reason } : { reason: "" }),
           updatedAt: new Date(),

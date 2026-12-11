@@ -95,6 +95,8 @@ describe("public profile settings route", () => {
     assert.equal(response.status, 200);
     assert.deepEqual(await response.json(), {
       ok: true,
+      name: "Local Verified Member",
+      nameDisplayFormat: "full",
       bio: "Transparent process matters.",
       profileVisible: true,
     });
@@ -121,6 +123,8 @@ describe("public profile settings route", () => {
     assert.equal(response.status, 200);
     assert.deepEqual(await response.json(), {
       ok: true,
+      name: "Local Verified Member",
+      nameDisplayFormat: "full",
       bio: "Still here.",
       profileVisible: false,
     });
@@ -169,6 +173,8 @@ describe("public profile settings route", () => {
     assert.equal(response.status, 200);
     const payload = await response.json();
     assert.deepEqual(payload, {
+      name: "Local Verified Member",
+      nameDisplayFormat: "full",
       bio: "Public biography.",
       profileVisible: false,
     });

@@ -26,10 +26,8 @@ const DEV_COOKIE = "engage_dev_user";
 // APP_MODE values fail closed rather than being treated as development.
 const DEV_LOGIN_APP_MODES = new Set(["development", "test", "preview"]);
 
-export function validPersonName(value: unknown): string | null {
-  const name = typeof value === "string" ? value.trim() : "";
-  return name.length >= 2 && name.length <= 100 ? name : null;
-}
+import { parseNameDisplayFormat, validPersonName } from "./name-display.ts";
+export { validPersonName };
 
 export function isProduction(env: PlatformEnv): boolean {
   return env.APP_MODE === "production";
@@ -483,6 +481,7 @@ async function resolveSessionUser(
     return {
       memberId,
       name: String(account.name || session.user.name || ""),
+      nameDisplayFormat: parseNameDisplayFormat(account.nameDisplayFormat),
       email: String(account.email || session.user.email || ""),
       role,
       roles: platformRoles,

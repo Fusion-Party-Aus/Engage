@@ -11,6 +11,7 @@ import { Card, CardContent, CardFooter, CardHeader } from '@/components/ui/card'
 import { Checkbox } from '@/components/ui/checkbox';
 import { Field, FieldContent, FieldDescription, FieldGroup, FieldSeparator, FieldTitle } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
+import { NativeSelect } from '@/components/ui/native-select';
 import { Switch } from '@/components/ui/switch';
 import { Textarea } from '@/components/ui/textarea';
 import {
@@ -27,12 +28,14 @@ import {
 import { StatusIndicator } from '@/components/indicator';
 import { SettingsSection } from '@/components/settings-section';
 import { SettingField } from '@/components/settings-field';
+import { formatDisplayName, type NameDisplayFormat } from '@/lib/name-display';
 
 type MembershipStatus = 'pending' | 'verified' | 'suspended';
 type MemberRole = 'member' | 'moderator' | 'administrator';
 
 export interface MemberSettingsProps {
   name: string;
+  nameDisplayFormat: NameDisplayFormat;
   email: string;
   role: MemberRole;
   status: MembershipStatus;
@@ -133,14 +136,28 @@ function MemberPreview({ name, status, branches, stats }: Pick<MemberSettingsPro
   );
 }
 
-function ProfileSection({ name, email, onSaved }: { name: string; email: string; onSaved: (name: string) => void }) {
-  const [draft, setDraft] = useState(name);
+function ProfileSection({
+  name,
+  nameDisplayFormat,
+  email,
+  onSaved,
+}: {
+  name: string;
+  nameDisplayFormat: NameDisplayFormat;
+  email: string;
+  onSaved: (name: string, format: NameDisplayFormat) => void;
+}) {
+  const [draftName, setDraftName] = useState(name);
+  const [draftFormat, setDraftFormat] = useState(nameDisplayFormat);
+  const [savedName, setSavedName] = useState(name);
+  const [savedFormat, setSavedFormat] = useState(nameDisplayFormat);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState('');
   const [failed, setFailed] = useState(false);
-  const trimmed = draft.trim();
+  const trimmed = draftName.trim();
   const invalid = trimmed.length < 2 || trimmed.length > 100;
-  const changed = trimmed !== name;
+  const changed = trimmed !== savedName || draftFormat !== savedFormat;
+  const publicPreview = formatDisplayName(trimmed || savedName, draftFormat);
 
   async function save(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -149,17 +166,21 @@ function ProfileSection({ name, email, onSaved }: { name: string; email: string;
     setFailed(false);
     setMessage('Saving…');
     try {
-      const result = await authClient.updateUser({ name: trimmed });
-      if (result.error) {
+      const response = await fetch('/api/member/profile', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ name: trimmed, nameDisplayFormat: draftFormat }),
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) {
         setFailed(true);
-        setMessage(
-          result.error.status === 429
-            ? 'Too many attempts. Please wait a minute and try again.'
-            : result.error.message || 'Could not save your name.',
-        );
+        setMessage(result?.error || 'Could not save your name. Try again.');
       } else {
-        onSaved(trimmed);
-        setMessage('Your display name has been saved.');
+        setSavedName(trimmed);
+        setSavedFormat(draftFormat);
+        onSaved(trimmed, draftFormat);
+        setMessage('Your name settings have been saved.');
       }
     } catch {
       setFailed(true);
@@ -172,26 +193,41 @@ function ProfileSection({ name, email, onSaved }: { name: string; email: string;
   return (
     <form onSubmit={save} noValidate>
       <SettingsSection
-        description="Your name appears on public ideas and comments. It is also attached to your private ballot record."
+        description="Your name appears on public ideas and comments. Choose how much of it others see."
         title="Profile"
       >
         <CardContent className="flex-1 px-0 py-(--card-spacing)">
           <FieldGroup className="gap-5">
             <SettingField
-              description="Shown with your public contributions."
+              description="Your full name, including any middle names."
               htmlFor="member-display-name"
-              label="Display name"
+              label="Full name"
             >
               <Input
-                aria-invalid={invalid && draft.length > 0}
+                aria-invalid={invalid && draftName.length > 0}
                 autoComplete="name"
                 id="member-display-name"
                 maxLength={100}
                 minLength={2}
-                onChange={(event) => setDraft(event.target.value)}
+                onChange={(event) => setDraftName(event.target.value)}
                 required
-                value={draft}
+                value={draftName}
               />
+            </SettingField>
+            <SettingField
+              description={`Shown publicly as “${publicPreview || '—'}”.`}
+              htmlFor="member-name-format"
+              label="How your name appears"
+            >
+              <NativeSelect
+                id="member-name-format"
+                onChange={(event) => setDraftFormat(event.target.value as NameDisplayFormat)}
+                value={draftFormat}
+              >
+                <option value="full">Full name</option>
+                <option value="first">First name only</option>
+                <option value="initialLast">First initial and last name</option>
+              </NativeSelect>
             </SettingField>
             <FieldSeparator />
             <SettingField
@@ -758,12 +794,26 @@ function PasskeysSection() {
 
 export default function MemberSettings(props: MemberSettingsProps) {
   const [name, setName] = useState(props.name);
+  const [nameDisplayFormat, setNameDisplayFormat] = useState(props.nameDisplayFormat);
 
   return (
     <div className="flex w-full flex-col gap-4">
       <div className="grid w-full gap-4 lg:grid-cols-2 xl:grid-cols-[.8fr_1.2fr]">
-        <MemberPreview branches={props.branches} name={name} stats={props.stats} status={props.status} />
-        <ProfileSection email={props.email} name={name} onSaved={setName} />
+        <MemberPreview
+          branches={props.branches}
+          name={formatDisplayName(name, nameDisplayFormat) || name}
+          stats={props.stats}
+          status={props.status}
+        />
+        <ProfileSection
+          email={props.email}
+          name={name}
+          nameDisplayFormat={nameDisplayFormat}
+          onSaved={(savedName, savedFormat) => {
+            setName(savedName);
+            setNameDisplayFormat(savedFormat);
+          }}
+        />
       </div>
       <PublicProfileSection
         bio={props.bio}

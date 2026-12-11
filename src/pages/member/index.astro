@@ -967,6 +967,7 @@ const rawTargetTitle = Astro.url.searchParams.get('title')?.trim().slice(0, 140)
             <MemberSettings
               client:visible
               name={user.name}
+              nameDisplayFormat={memberProfileSettings?.nameDisplayFormat ?? 'full'}
               email={user.email}
               role={user.role}
               status={user.status}

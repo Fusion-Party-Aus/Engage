@@ -69,7 +69,7 @@ An account can be disabled. A disabled account cannot obtain or retain a session
 
 A public profile is a read model over the account and its existing contributions, at `/members/<memberId>/`. By default the identifier is the Better Auth `user._id`: opaque, stable and already stored on comments, proposals and amendments. It is not an email address. A future CRM seam is available but off by default: with `ENGAGE_PROFILE_CRM_IDENTIFIERS=on`, an active `crm_identity_links` record supplies the CRM person id as the canonical path and legacy member-id paths redirect with 301. A profile request reads the link locally and never calls the CRM.
 
-The account supplies the display name, an optional plain-text biography (`user.bio`, at most 500 characters) and the profile visibility switch, edited by the owner at `/api/member/profile`. Everything else is derived on read from existing records:
+The account supplies its recorded full name, a name display preference (`user.nameDisplayFormat`: `full`, `first` or `initialLast`), an optional plain-text biography (`user.bio`, at most 500 characters) and the profile visibility switch. The owner edits these at `/api/member/profile`; an administrator can correct the name and preference from the member detail page. The preference affects public attributions only — the admin directory always shows the recorded full name for verification. A rename or preference change updates public author attributions stored on contributions without changing member ids, vote choices or audit records. Everything else is derived on read from existing records:
 
 - comment, proposal and amendment counts;
 - comment score: the sum of net scores (`upvotes - downvotes`) across visible, non-deleted comments;
