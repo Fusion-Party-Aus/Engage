@@ -50,6 +50,8 @@ export const POST: APIRoute = async ({ request, locals, url }) => {
     if (
       message.startsWith("Biography") ||
       message.startsWith("Profile") ||
+      message.startsWith("Enter a full name") ||
+      message.startsWith("Choose how the name") ||
       message === "No profile changes provided."
     ) {
       return privateJson({ error: message }, { status: 400 });

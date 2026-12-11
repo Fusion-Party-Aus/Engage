@@ -1,0 +1,233 @@
+---
+import AdminLayout from '../../../layouts/AdminLayout.astro';
+import { getSessionUser, canViewIdentifiableBallots } from '../../../lib/auth.ts';
+import { getDatabase, runtimeEnv } from '../../../lib/db.ts';
+import { loadAdminMemberDetail } from '../../../lib/admin-member-detail.ts';
+import { formatDisplayName } from '../../../lib/name-display.ts';
+import {
+  PLATFORM_ROLE_LABELS,
+  PLATFORM_ROLE_OPTIONS,
+  hasPermission,
+} from '../../../lib/rbac.ts';
+import { Input } from '../../../components/ui/input';
+import { NativeSelect } from '../../../components/ui/native-select';
+import { Checkbox } from '../../../components/ui/checkbox';
+import { Button } from '../../../components/ui/button';
+import { Badge } from '../../../components/ui/badge';
+import ActivityTimeline from '../../../components/blocks/timeline-3';
+import Card from '../../../components/admin/Card.astro';
+import CardContent from '../../../components/admin/CardContent.astro';
+import CardDescription from '../../../components/admin/CardDescription.astro';
+import CardHeader from '../../../components/admin/CardHeader.astro';
+import CardTitle from '../../../components/admin/CardTitle.astro';
+import Field from '../../../components/admin/Field.astro';
+import Alert from '../../../components/admin/Alert.astro';
+import AlertTitle from '../../../components/admin/AlertTitle.astro';
+import AlertDescription from '../../../components/admin/AlertDescription.astro';
+
+export const prerender = false;
+Astro.response.headers.set('Cache-Control', 'private, no-store');
+
+const env = runtimeEnv(Astro.locals);
+const user = await getSessionUser(Astro.request, env);
+if (!user) return Astro.redirect('/member/', 302);
+const canViewMembers = hasPermission(user, 'members.view');
+const canVerifyMembers = hasPermission(user, 'members.verify');
+const canManageRoles = hasPermission(user, 'roles.manage');
+if (!canViewMembers) Astro.response.status = 403;
+
+const memberId = Astro.params.memberId ?? '';
+const detail = canViewMembers
+  ? await loadAdminMemberDetail(await getDatabase(env), memberId, user, {
+      showIdentifiableBallots: canViewIdentifiableBallots(user),
+    })
+  : null;
+if (!detail) return Astro.rewrite('/404/');
+
+const { member, nameDisplayFormat, publicName, activity, activityCount } = detail;
+const isSelf = member.memberId === user.memberId;
+const canEditIdentity = !isSelf && canVerifyMembers;
+const canEditRoles = !isSelf && canManageRoles;
+const joined = member.createdAt
+  ? new Date(member.createdAt).toLocaleDateString('en-AU', { day: 'numeric', month: 'short', year: 'numeric' })
+  : '—';
+const initials = (name: string) => name.split(/\s+/).filter(Boolean).slice(0, 2).map((part) => part[0]?.toUpperCase()).join('') || '?';
+---
+
+<AdminLayout
+  title={member.name || 'Member account'}
+  description={member.email}
+  section="members"
+  isAdmin={user.isAdmin}
+>
+  {!canViewMembers ? (
+    <Alert variant="destructive">
+      <AlertTitle>Access required</AlertTitle>
+      <AlertDescription>Member directory permission is required to view member accounts.</AlertDescription>
+    </Alert>
+  ) : (
+    <div class="admin-stack">
+      <div class="member-detail-heading">
+        <Button href="/admin/members/" variant="outline" size="sm">All members</Button>
+        <div class="flex min-w-0 items-center gap-3">
+          <span class="grid size-12 shrink-0 place-items-center rounded-full bg-[var(--horizon-lavender)] font-semibold text-[var(--horizon-purple)]" aria-hidden="true">{initials(publicName)}</span>
+          <div class="grid min-w-0 gap-1">
+            <h1 class="m-0 font-heading text-xl">{member.name || 'Name needed'}</h1>
+            <p class="m-0 text-sm text-muted-foreground">{member.email}</p>
+          </div>
+        </div>
+        <div class="flex flex-wrap gap-1">
+          <Badge variant={member.status === 'verified' ? 'success' : member.status === 'suspended' ? 'destructive' : 'warning'}>{member.status}</Badge>
+          {isSelf && <Badge variant="outline">You</Badge>}
+          {member.disabled && <Badge variant="destructive">Disabled</Badge>}
+          {(member.roles ?? [member.role]).map((role) => (
+            <Badge variant={role === 'administrator' ? 'secondary' : role === 'moderator' ? 'info' : 'muted'}>{PLATFORM_ROLE_LABELS[role]}</Badge>
+          ))}
+        </div>
+      </div>
+
+      <Card class="gap-0">
+        <CardHeader class="border-b pb-4">
+          <div class="grid gap-1">
+            <CardTitle class="text-base">Account</CardTitle>
+            <CardDescription>Identity used for membership checks and the name shown to other members.</CardDescription>
+          </div>
+        </CardHeader>
+        <CardContent class="p-5">
+          <form id="member-detail-form" data-member-id={memberId} class="grid gap-5">
+            <div class="admin-form-grid">
+              <Field label="Full name" htmlFor="detail-name" hint="The name recorded for this account.">
+                <Input id="detail-name" name="name" defaultValue={member.name} required minLength={2} maxLength={100} autoComplete="off" disabled={!canEditIdentity} />
+              </Field>
+              <Field label="How their name appears" htmlFor="detail-name-format" hint={`Publicly shown as “${formatDisplayName(member.name, nameDisplayFormat) || '—'}”.`}>
+                <NativeSelect id="detail-name-format" name="nameDisplayFormat" defaultValue={nameDisplayFormat} disabled={!canEditIdentity}>
+                  <option value="full">Full name</option>
+                  <option value="first">First name only</option>
+                  <option value="initialLast">First initial and last name</option>
+                </NativeSelect>
+              </Field>
+              <Field label="Email address" htmlFor="detail-email" hint="Ask the member to change their sign-in address.">
+                <Input id="detail-email" defaultValue={member.email} readOnly />
+              </Field>
+              <Field label="Joined" htmlFor="detail-joined">
+                <Input id="detail-joined" defaultValue={joined} readOnly />
+              </Field>
+            </div>
+
+            <div class="admin-form-grid">
+              <Field label="Membership status" htmlFor="detail-status">
+                <NativeSelect id="detail-status" name="status" defaultValue={member.status} disabled={!canEditIdentity}>
+                  <option value="pending">Pending verification</option>
+                  <option value="verified">Verified member</option>
+                  <option value="suspended">Suspended</option>
+                </NativeSelect>
+              </Field>
+              <Field label="Access state" htmlFor="detail-disabled">
+                <NativeSelect id="detail-disabled" name="disabled" defaultValue={String(member.disabled)} disabled={!canEditIdentity}>
+                  <option value="false">Active</option>
+                  <option value="true">Disabled</option>
+                </NativeSelect>
+              </Field>
+            </div>
+
+            <Field label="Platform roles">
+              <input type="hidden" name="roles" value="member" />
+              <div class="grid gap-2" role="group" aria-label="Platform roles">
+                {PLATFORM_ROLE_OPTIONS.map((option) => (
+                  <label class="flex items-start gap-2 text-sm">
+                    <Checkbox
+                      name="roles"
+                      value={option.value}
+                      defaultChecked={(member.roles ?? [member.role]).includes(option.value) || option.value === 'member'}
+                      disabled={!canEditRoles || option.value === 'member'}
+                    />
+                    <span class="grid gap-0.5">
+                      <span class="font-medium">{option.label}</span>
+                      <span class="text-xs text-muted-foreground">{option.description}</span>
+                    </span>
+                  </label>
+                ))}
+              </div>
+            </Field>
+
+            {(member.branchAdministratorOf?.length || member.delegatedRoles?.length) && (
+              <div class="flex flex-wrap items-center gap-1 text-sm">
+                <span class="text-muted-foreground">Also:</span>
+                {member.branchAdministratorOf?.map((branch) => <Badge variant="outline">Branch Administrator · {branch}</Badge>)}
+                {member.delegatedRoles?.map((role) => <Badge variant="outline">{role}</Badge>)}
+              </div>
+            )}
+
+            <div class="admin-actions">
+              {(canEditIdentity || canEditRoles) && <Button type="submit" size="sm">Save changes</Button>}
+              <p id="member-detail-status" class="admin-status" role="status" aria-live="polite"></p>
+            </div>
+          </form>
+        </CardContent>
+      </Card>
+
+      <Card class="gap-0">
+        <CardHeader class="border-b pb-4">
+          <div class="grid gap-1">
+            <CardTitle class="text-base">Recent activity</CardTitle>
+            <CardDescription>Public proposals and contributions recorded by this member.</CardDescription>
+          </div>
+          <Badge variant="muted">{activityCount}</Badge>
+        </CardHeader>
+        <CardContent class="p-5">
+          {activity.length > 0 ? (
+            <ActivityTimeline client:visible groups={activity} emptyMessage="No recent activity." />
+          ) : (
+            <p class="admin-empty">No recent activity to show.</p>
+          )}
+        </CardContent>
+      </Card>
+    </div>
+  )}
+</AdminLayout>
+
+<script>
+  const form = document.querySelector<HTMLFormElement>('#member-detail-form');
+  const statusEl = document.querySelector<HTMLElement>('#member-detail-status');
+
+  form?.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    if (!form.reportValidity()) return;
+    const btn = form.querySelector<HTMLButtonElement>('button[type="submit"]');
+    if (btn) btn.disabled = true;
+    if (statusEl) statusEl.textContent = 'Saving…';
+
+    try {
+      const fd = new FormData(form);
+      const payload: Record<string, unknown> = { memberId: form.dataset.memberId };
+      if (fd.has('name')) payload.name = fd.get('name');
+      if (fd.has('nameDisplayFormat')) payload.nameDisplayFormat = fd.get('nameDisplayFormat');
+      if (fd.has('status')) payload.status = fd.get('status');
+      if (fd.has('roles')) payload.roles = fd.getAll('roles').map(String);
+      if (fd.has('disabled')) payload.disabled = fd.get('disabled') === 'true';
+      const res = await fetch('/api/admin/members', {
+        method: 'PATCH',
+        credentials: 'same-origin',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      const responseBody = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(responseBody.error || 'Could not save this member.');
+      if (statusEl) statusEl.textContent = 'Saved.';
+    } catch (err) {
+      if (statusEl) statusEl.textContent = err instanceof Error ? err.message : 'Could not save this member.';
+    } finally {
+      if (btn) btn.disabled = false;
+    }
+  });
+</script>
+
+<style>
+  .member-detail-heading {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+  }
+</style>

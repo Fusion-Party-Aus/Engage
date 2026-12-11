@@ -1,4 +1,5 @@
 import type { Db } from "mongodb";
+import { displayNameForMember } from "./name-display.ts";
 import {
   VALID_STANCES,
   canViewProposal,
@@ -97,7 +98,7 @@ export async function addComment(
     commentId: `cmt-${crypto.randomUUID()}`,
     proposalId: proposal.proposalId,
     memberId: user.memberId,
-    authorName: user.name || "Verified Member",
+    authorName: displayNameForMember(user) || "Verified Member",
     stance,
     body: text,
     ...(parentCommentId ? { parentCommentId } : {}),

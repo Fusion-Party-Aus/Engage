@@ -211,7 +211,8 @@ The Better Auth `user` document carries the public profile fields:
 
 ```ts
 {
-  name,                       // display name, editable through Better Auth
+  name,                       // recorded full name
+  nameDisplayFormat?,         // full (default), first, or initialLast; public-facing only
   bio?,                       // plain text, max 500 characters
   profileVisible?,            // false hides the profile; absent means visible
   profileUpdatedAt?,          // last owner edit
@@ -221,6 +222,8 @@ The Better Auth `user` document carries the public profile fields:
 ```
 
 `src/lib/member-profile.ts` builds the profile and its paginated history on read. It queries `comments` by `memberId`, `proposals` by `authorId` and `amendments` by `authorId`, then filters every proposal through `canViewProposal` and the archived-review rule before exposing a count, title, excerpt or link. Deleted comments and withdrawn amendments are excluded. A profile with `profileVisible: false` is returned only to its owner and is suppressed from author links everywhere else. The profile never copies contribution records into a separate collection, so there is no drift between a profile and the discussion it summarises.
+
+Author names are also stored on contributions at write time, using the member's display preference. A rename through `PATCH /api/admin/members`, a self-service name or preference change through `POST /api/member/profile`, or an administrator preference change all update those stored public attributions to the resulting public name. Member ids, revision bindings, vote choices, encrypted ballots and administrative audit records are never changed.
 
 The canonical profile path is the member id by default. With `ENGAGE_PROFILE_CRM_IDENTIFIERS=on`, `resolveMemberProfileRoute` reads an active `crm_identity_links` record and uses `crmPersonId` as the canonical path; a member-id path then redirects with 301. The lookup is local and a profile request never calls the CRM. If a CRM person id would collide with another member's id, it is not used as the canonical path, and the colliding path returns 404 rather than guessing which person was meant. The flag is off by default.
 

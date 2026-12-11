@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { Collection, Db } from "mongodb";
+import { displayNameForMember } from "./name-display.ts";
 import { loadBallotCryptoConfigForRead } from "./ballot-crypto.ts";
 import { BALLOTS_COLLECTION, FORMAL_DECISIONS_COLLECTION } from "./ballots.ts";
 import { runInTransaction } from "./db.ts";
@@ -1772,7 +1773,7 @@ export async function saveProposal(
       : {}),
     provenance,
     authorId: user.memberId,
-    authorName: user.name || "Verified Member",
+    authorName: displayNameForMember(user) || "Verified Member",
     createdAt: now,
     updatedAt: now,
   };

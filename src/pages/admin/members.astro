@@ -95,7 +95,7 @@ const initials = (name: string) => name.split(/\s+/).filter(Boolean).slice(0, 2)
                     <p class="m-0 text-sm text-muted-foreground">{review.reasonLabel}</p>
                     <p class="m-0 text-xs text-muted-foreground">Opened {new Date(review.createdAt).toLocaleDateString('en-AU', { day: 'numeric', month: 'short', year: 'numeric' })}</p>
                   </div>
-                  <Button href={`/admin/members/?q=${encodeURIComponent(review.email || review.name || '')}`} variant="outline" size="sm">Review account</Button>
+                  <Button href={`/admin/members/${review.memberId}/`} variant="outline" size="sm">Review account</Button>
                 </div>
               ))}
             </div>
@@ -122,10 +122,10 @@ const initials = (name: string) => name.split(/\s+/).filter(Boolean).slice(0, 2)
                   <form class="member-update-form grid gap-3 px-5 py-4" data-member-id={m.memberId}>
                     <div class="flex flex-wrap items-start justify-between gap-3">
                       <div class="flex min-w-0 items-start gap-3">
-                        <span class="grid size-10 shrink-0 place-items-center rounded-full bg-[var(--horizon-lavender)] text-sm font-semibold text-[var(--horizon-purple)]" aria-hidden="true">{initials(m.name || m.email)}</span>
+                        <span class="member-initials grid size-10 shrink-0 place-items-center rounded-full bg-[var(--horizon-lavender)] text-sm font-semibold text-[var(--horizon-purple)]" aria-hidden="true">{initials(m.name || m.email)}</span>
                         <div class="grid min-w-0 gap-1.5">
                           <div class="flex flex-wrap items-center gap-2">
-                            <h3 class="m-0 text-sm font-semibold text-foreground">{m.name || 'Name needed'}</h3>
+                            <h3 class="m-0 text-sm font-semibold text-foreground"><a href={`/admin/members/${m.memberId}/`} class="underline-offset-2 hover:underline">{m.name || 'Name needed'}</a></h3>
                             {isSelf && <Badge variant="outline">You</Badge>}
                             <Badge variant={m.status === 'verified' ? 'success' : m.status === 'suspended' ? 'destructive' : 'warning'}>{m.status}</Badge>
                             {(m.roles ?? [m.role]).map((role) => (
@@ -153,6 +153,10 @@ const initials = (name: string) => name.split(/\s+/).filter(Boolean).slice(0, 2)
                     <details class="member-controls">
                       <summary>{m.status === 'pending' ? 'Review membership' : 'Manage access'}{m.disabled ? ' · disabled' : ''}</summary>
                       <div class="admin-form-grid pt-3">
+                        <Field label="Display name" htmlFor={`name-${m.memberId}`} hint="Shown with contributions and on the member's profile.">
+                          <Input id={`name-${m.memberId}`} name="name" defaultValue={m.name} required minLength={2} maxLength={100} autoComplete="off" disabled={isSelf || !canVerifyMembers} aria-label={`Display name for ${m.name || m.email}`} />
+                        </Field>
+
                         <Field label="Membership status" htmlFor={`status-${m.memberId}`}>
                           <NativeSelect defaultValue={m.status} id={`status-${m.memberId}`} name="status" aria-label={`Membership status for ${m.name || m.email}`} disabled={isSelf || !canVerifyMembers}>
                             <option value="pending" selected={m.status === 'pending'}>Pending verification</option>
@@ -326,7 +330,9 @@ const initials = (name: string) => name.split(/\s+/).filter(Boolean).slice(0, 2)
 
       try {
         const fd = new FormData(form);
+        const newName = fd.has('name') ? String(fd.get('name')) : '';
         const payload: Record<string, unknown> = { memberId };
+        if (newName) payload.name = newName;
         if (fd.has('status')) payload.status = fd.get('status');
         if (fd.has('roles')) payload.roles = fd.getAll('roles').map(String);
         if (fd.has('disabled')) payload.disabled = fd.get('disabled') === 'true';
@@ -338,6 +344,14 @@ const initials = (name: string) => name.split(/\s+/).filter(Boolean).slice(0, 2)
         });
         const responseBody = await res.json().catch(() => ({}));
         if (!res.ok) throw new Error(responseBody.error || 'Could not update this member.');
+        if (newName) {
+          const heading = form.querySelector<HTMLElement>('h3');
+          const initialsLabel = form.querySelector<HTMLElement>('.member-initials');
+          if (heading) heading.textContent = newName;
+          if (initialsLabel) {
+            initialsLabel.textContent = newName.split(/\s+/).filter(Boolean).slice(0, 2).map((part) => part[0]?.toUpperCase()).join('') || '?';
+          }
+        }
         msg.textContent = responseBody.notification === 'failed'
           ? 'Saved. Verification email could not be sent; please notify the member.'
           : responseBody.notification === 'sent' ? 'Saved. Verification email sent.' : 'Saved';

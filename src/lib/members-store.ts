@@ -1,6 +1,13 @@
 import { ObjectId, type Db } from "mongodb";
-import { validPersonName } from "./auth.ts";
+import {
+  DEFAULT_NAME_DISPLAY_FORMAT,
+  formatDisplayName,
+  parseNameDisplayFormat,
+  validNameDisplayFormat,
+  validPersonName,
+} from "./name-display.ts";
 import { recordLifecycle } from "./member-lifecycle.ts";
+import { propagateMemberDisplayName } from "./member-name-propagation.ts";
 import {
   ALL_NATIONAL_PERMISSIONS,
   LEGACY_MODERATOR_PERMISSIONS,
@@ -144,6 +151,7 @@ export async function saveMember(
   const changingMembership =
     create ||
     body.name !== undefined ||
+    body.nameDisplayFormat !== undefined ||
     body.status !== undefined ||
     body.disabled !== undefined;
   const rolesProvided = body.roles !== undefined;
@@ -164,6 +172,13 @@ export async function saveMember(
   const name = body.name === undefined ? undefined : validPersonName(body.name);
   if (name === null || (create && !name)) {
     throw new Error("Enter a full name (2–100 characters).");
+  }
+  const nameFormat =
+    body.nameDisplayFormat === undefined
+      ? undefined
+      : validNameDisplayFormat(body.nameDisplayFormat);
+  if (nameFormat === null) {
+    throw new Error("Choose how the name should be displayed.");
   }
 
   let requestedRoles: UserRole[] | undefined;
@@ -230,6 +245,7 @@ export async function saveMember(
     }
     const saved = await users.insertOne({
       name,
+      nameDisplayFormat: nameFormat ?? DEFAULT_NAME_DISPLAY_FORMAT,
       email,
       emailVerified: false,
       disabled: disabled === true,
@@ -247,9 +263,17 @@ export async function saveMember(
       throw new Error("Choose a valid member account.");
     }
     memberId = body.memberId;
-    if (!(await users.findOne({ _id: new ObjectId(memberId) }))) {
+    const existingAccount = await users.findOne({
+      _id: new ObjectId(memberId),
+    });
+    if (!existingAccount) {
       throw new Error("Account not found.");
     }
+    const previousName =
+      typeof existingAccount.name === "string" ? existingAccount.name : "";
+    const previousFormat = parseNameDisplayFormat(
+      existingAccount.nameDisplayFormat,
+    );
     const targetRoles = await db
       .collection<{ role: UserRole }>("application_roles")
       .find({ memberId })
@@ -277,11 +301,27 @@ export async function saveMember(
       {
         $set: {
           ...(name ? { name } : {}),
+          ...(nameFormat ? { nameDisplayFormat: nameFormat } : {}),
           ...(disabled !== undefined ? { disabled } : {}),
           updatedAt: now,
         },
       },
     );
+    if (name !== undefined || nameFormat !== undefined) {
+      const previousDisplay = formatDisplayName(previousName, previousFormat);
+      const nextDisplay = formatDisplayName(
+        name ?? previousName,
+        nameFormat ?? previousFormat,
+      );
+      if (previousDisplay !== nextDisplay) {
+        await propagateMemberDisplayName(
+          db,
+          memberId,
+          previousDisplay,
+          nextDisplay,
+        );
+      }
+    }
   }
 
   if (requestedRoles !== undefined) {

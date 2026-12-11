@@ -1,4 +1,5 @@
 import type { Db } from "mongodb";
+import { displayNameForMember } from "./name-display.ts";
 import { policyCanonicalPath } from "./policy-registry.ts";
 import { canViewProposal, normalizeProposalDoc } from "./proposal-helpers.ts";
 import { hasPermission } from "./rbac.ts";
@@ -394,7 +395,7 @@ export async function setCommentFeedback(
   const note =
     typeof body.note === "string" ? body.note.trim().slice(0, 500) : "";
   const updatedAt = new Date();
-  const updatedByName = user.name || "Author";
+  const updatedByName = displayNameForMember(user) || "Author";
   const priorHistory = Array.isArray(existing.feedbackHistory)
     ? existing.feedbackHistory
     : [];

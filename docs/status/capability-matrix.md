@@ -52,6 +52,7 @@ This page answers "does Engage do this today?" Use it instead of inferring from 
 | Self-service account deletion | Not implemented | Needs a separate retention and audit decision |
 | Public member profile | Implemented | `/members/[memberId]/`; viewer-relative history and statistics, no separate profile store ([#113](https://github.com/Fusion-Party-Aus/Engage/issues/113)) |
 | Editable public profile | Implemented | Owner-only `POST /api/member/profile`; plain text biography ≤500 characters and a visibility switch |
+| Name display preference | Implemented | Member or administrator chooses full name, first name only, or first initial plus last name; applies to public attributions, not the admin directory |
 | Public-profile opt-out | Implemented | A hidden profile returns 404 to others and author links are suppressed; the owner can preview it |
 | CRM profile identifier redirect | Implemented, off by default | `ENGAGE_PROFILE_CRM_IDENTIFIERS=on` uses an active CRM identity link as the canonical path and 301s member-id paths; no CRM call on a profile request |
 | Comment score | Implemented, display only | Sum of net scores on visible, non-deleted comments; no eligibility, permission or ballot effect |
@@ -182,7 +183,7 @@ This page answers "does Engage do this today?" Use it instead of inferring from 
 | Admin overview and attention queue | Implemented | `/admin/` |
 | Proposal management | Implemented | `/admin/proposals/` |
 | Ballot/decision register | Implemented | `/admin/ballots/` |
-| Member verification and roles | Implemented | `/admin/members/` |
+| Member verification and roles | Implemented | `/admin/members/` and `/admin/members/[memberId]/` for one account |
 | Custom roles and permission inspector | Implemented | `/admin/roles/`; UI still shows raw keys |
 | Branch governance | Implemented | `/admin/branches/` |
 | Policy registry operations | Implemented | `/admin/policies/` |

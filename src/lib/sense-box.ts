@@ -1,5 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { ObjectId, type Db } from 'mongodb';
+import { displayNameForMember } from './name-display.ts';
 import { STANDARD_BRANCHES } from './migrations.ts';
 import { canViewProposal, normalizeProposalDoc } from './proposal-helpers.ts';
 import type { SessionUser } from './types.ts';
@@ -472,7 +473,7 @@ export async function addSenseComment(db: Db, user: SessionUser, body: Record<st
     submissionId,
     branchId: String(raw.branchId),
     memberId: user.memberId,
-    authorName: user.name || 'Engage member',
+    authorName: displayNameForMember(user) || 'Engage member',
     body: content,
     visibility,
     createdAt: new Date(),

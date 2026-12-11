@@ -694,12 +694,16 @@ describe("public profile settings", () => {
       bio: "  I care about\r\nclear process.  ",
     });
     assert.deepEqual(saved, {
+      name: "Ada Lovelace",
+      nameDisplayFormat: "full",
       bio: "I care about\nclear process.",
       profileVisible: true,
     });
     assert.deepEqual(
       await getMemberProfileSettings(db, seeded.ada.toHexString()),
       {
+        name: "Ada Lovelace",
+        nameDisplayFormat: "full",
         bio: "I care about\nclear process.",
         profileVisible: true,
       },

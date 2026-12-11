@@ -1,5 +1,13 @@
 import { ObjectId, type Db } from "mongodb";
 import { PUBLISHED_CONTRIBUTION_FILTER } from "./collaboration.ts";
+import { propagateMemberDisplayName } from "./member-name-propagation.ts";
+import {
+  formatDisplayName,
+  parseNameDisplayFormat,
+  validNameDisplayFormat,
+  validPersonName,
+  type NameDisplayFormat,
+} from "./name-display.ts";
 import { CRM_APPLICATION, CRM_IDENTITY_LINKS } from "./underground-crm.ts";
 import {
   canReviewArchivedProposal,
@@ -146,6 +154,8 @@ export interface GetMemberProfileOptions {
 }
 
 export interface MemberProfileSettings {
+  name: string;
+  nameDisplayFormat: NameDisplayFormat;
   bio: string;
   profileVisible: boolean;
 }
@@ -463,7 +473,11 @@ async function loadProfileIdentity(
     const visible = account.profileVisible !== false;
     if (!visible && viewer?.memberId !== memberId) return null;
     return {
-      name: asText(account.name) || "Member",
+      name:
+        formatDisplayName(
+          asText(account.name),
+          parseNameDisplayFormat(account.nameDisplayFormat),
+        ) || "Member",
       bio: normalizeMemberBio(account.bio),
       joinedAt: asDate(account.createdAt),
       affiliations: await loadAffiliations(db, memberId),
@@ -590,9 +604,11 @@ export async function getMemberProfileSettings(
   const account = await db
     .collection("user")
     .findOne(memberIdFilter(memberId), {
-      projection: { bio: 1, profileVisible: 1 },
+      projection: { name: 1, nameDisplayFormat: 1, bio: 1, profileVisible: 1 },
     });
   return {
+    name: typeof account?.name === "string" ? account.name : "",
+    nameDisplayFormat: parseNameDisplayFormat(account?.nameDisplayFormat),
     bio: normalizeMemberBio(account?.bio),
     profileVisible: account?.profileVisible !== false,
   };
@@ -601,14 +617,24 @@ export async function getMemberProfileSettings(
 export async function saveMemberProfile(
   db: Db,
   user: SessionUser,
-  input: { bio?: unknown; profileVisible?: unknown },
+  input: {
+    name?: unknown;
+    nameDisplayFormat?: unknown;
+    bio?: unknown;
+    profileVisible?: unknown;
+  },
 ): Promise<MemberProfileSettings> {
+  const hasName = Object.prototype.hasOwnProperty.call(input, "name");
+  const hasFormat = Object.prototype.hasOwnProperty.call(
+    input,
+    "nameDisplayFormat",
+  );
   const hasBio = Object.prototype.hasOwnProperty.call(input, "bio");
   const hasVisibility = Object.prototype.hasOwnProperty.call(
     input,
     "profileVisible",
   );
-  if (!hasBio && !hasVisibility) {
+  if (!hasName && !hasFormat && !hasBio && !hasVisibility) {
     throw new Error("No profile changes provided.");
   }
 
@@ -618,6 +644,22 @@ export async function saveMemberProfile(
   const update: Record<string, unknown> = {
     profileUpdatedAt: new Date(),
   };
+  const previous =
+    hasName || hasFormat
+      ? await db.collection("user").findOne(memberIdFilter(user.memberId), {
+          projection: { name: 1, nameDisplayFormat: 1 },
+        })
+      : null;
+  if (hasName) {
+    const name = validPersonName(input.name);
+    if (!name) throw new Error("Enter a full name (2–100 characters).");
+    update.name = name;
+  }
+  if (hasFormat) {
+    const format = validNameDisplayFormat(input.nameDisplayFormat);
+    if (!format) throw new Error("Choose how your name should be displayed.");
+    update.nameDisplayFormat = format;
+  }
   if (hasBio) update.bio = validateMemberBioInput(input.bio);
   if (hasVisibility) {
     if (typeof input.profileVisible !== "boolean") {
@@ -633,14 +675,34 @@ export async function saveMemberProfile(
   if (!result.matchedCount) {
     throw new Error("Account record not found.");
   }
+  if (hasName || hasFormat) {
+    const previousName =
+      typeof previous?.name === "string" ? previous.name : "";
+    const previousFormat = parseNameDisplayFormat(previous?.nameDisplayFormat);
+    const previousDisplay = formatDisplayName(previousName, previousFormat);
+    const nextDisplay = formatDisplayName(
+      hasName ? String(update.name) : previousName,
+      hasFormat ? (update.nameDisplayFormat as NameDisplayFormat) : previousFormat,
+    );
+    if (previousDisplay !== nextDisplay) {
+      await propagateMemberDisplayName(
+        db,
+        user.memberId,
+        previousDisplay,
+        nextDisplay,
+      );
+    }
+  }
 
   const updated = await db
     .collection("user")
     .findOne(memberIdFilter(user.memberId), {
-      projection: { bio: 1, profileVisible: 1 },
+      projection: { name: 1, nameDisplayFormat: 1, bio: 1, profileVisible: 1 },
     });
   if (!updated) throw new Error("Account record not found.");
   return {
+    name: typeof updated.name === "string" ? updated.name : "",
+    nameDisplayFormat: parseNameDisplayFormat(updated.nameDisplayFormat),
     bio: normalizeMemberBio(updated.bio),
     profileVisible: updated.profileVisible !== false,
   };
@@ -680,7 +742,13 @@ export async function resolveMemberProfileLinks(
   const users = await db
     .collection("user")
     .find({ _id: { $in: candidates } })
-    .project({ _id: 1, name: 1, disabled: 1, profileVisible: 1 })
+    .project({
+      _id: 1,
+      name: 1,
+      nameDisplayFormat: 1,
+      disabled: 1,
+      profileVisible: 1,
+    })
     .toArray();
   const names = new Map<string, string>();
   const suppressed = new Set<string>();
@@ -691,7 +759,12 @@ export async function resolveMemberProfileLinks(
       continue;
     }
     const name = asText(account.name);
-    if (name) names.set(id, name);
+    if (name) {
+      names.set(
+        id,
+        formatDisplayName(name, parseNameDisplayFormat(account.nameDisplayFormat)),
+      );
+    }
   }
 
   for (const id of requested) {
